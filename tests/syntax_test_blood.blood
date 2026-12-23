@@ -1,0 +1,576 @@
+// SYNTAX TEST "Packages/Blood/Blood.sublime-syntax"
+// <- source.blood comment.line.double-slash.blood punctuation.definition.comment.blood
+
+/// Adds one. See [[std.Vec.get]].
+// <- comment.line.documentation.blood punctuation.definition.comment.blood
+//                ^^ punctuation.definition.link.begin.blood
+//                  ^^^^^^^^^^^ comment.line.documentation.blood markup.underline.link.blood
+
+/* no block comments */
+// <- invalid.illegal.block-comment.blood
+
+///[ Namespaces, visibility ]///
+
+namespace shop.cart
+// <- keyword.declaration.namespace.blood
+//        ^^^^^^^^^ entity.name.namespace.blood
+
+namespace blood;
+//        ^^^^^ entity.name.namespace.blood
+//             ^ punctuation.terminator.statement.blood
+
+///[ Structs ]///
+
+pub struct Line { sku: str, qty: u64 = 1 }
+// <- storage.modifier.access.blood
+//  ^^^^^^ keyword.declaration.struct.blood
+//         ^^^^ entity.name.type.struct.blood
+//              ^ punctuation.section.block.begin.blood
+//                ^^^ variable.other.member.blood
+//                   ^ punctuation.separator.type.blood
+//                     ^^^ storage.type.primitive.blood
+//                        ^ punctuation.separator.sequence.blood
+//                          ^^^ variable.other.member.blood
+//                                   ^ keyword.operator.assignment.blood
+//                                     ^ constant.numeric.value.blood
+//                                       ^ punctuation.section.block.end.blood
+
+@derive(Copy) linear struct std.meta.Slot<K: Eq + ?Discard, V = str> {
+// <- meta.annotation.blood punctuation.definition.annotation.blood
+// ^^^^ variable.annotation.blood
+//      ^^^^ meta.annotation.blood support.type.blood
+//            ^^^^^^ storage.modifier.blood
+//                          ^^^ variable.other.namespace.blood
+//                              ^^^^ variable.other.namespace.blood
+//                                   ^^^^ entity.name.type.struct.blood
+//                                       ^ punctuation.definition.generic.begin.blood
+//                                        ^ variable.parameter.type.blood
+//                                           ^^ support.type.blood
+//                                              ^ keyword.operator.bound.blood
+//                                                ^ keyword.operator.relaxed-bound.blood
+//                                                 ^^^^^^^ support.type.blood
+//                                                          ^ variable.parameter.type.blood
+//                                                            ^ keyword.operator.assignment.blood
+//                                                              ^^^ storage.type.primitive.blood
+//                                                                 ^ punctuation.definition.generic.end.blood
+    priv keys: Vec<Option<K>>
+//  ^^^^ storage.modifier.access.blood
+//       ^^^^ variable.other.member.blood
+//             ^^^ support.type.blood
+//                 ^^^^^^ support.type.blood
+//                         ^^ punctuation.definition.generic.end.blood
+    type: [u32; 16] = [0u32; 16]
+//  ^^^^ variable.other.member.blood
+//        ^ punctuation.section.brackets.begin.blood
+//         ^^^ storage.type.primitive.blood
+//              ^^ constant.numeric.value.blood
+//                     ^ constant.numeric.value.blood
+//                      ^^^ constant.numeric.suffix.blood
+    /// The callback.
+//  ^^^^^^^^^^^^^^^^^ comment.line.documentation.blood
+    pub from: (A, mut std.meta.Ty) -> view T from { a } fails E,
+//  ^^^ storage.modifier.access.blood
+//      ^^^^ variable.other.member.blood
+//             ^ support.type.blood
+//                ^^^ storage.modifier.blood
+//                    ^^^ variable.other.namespace.blood
+//                             ^^ support.type.blood
+//                                 ^^ punctuation.separator.return-type.blood
+//                                    ^^^^ storage.modifier.blood
+//                                         ^ support.type.blood
+//                                           ^^^^ keyword.other.from.blood
+//                                                  ^ variable.parameter.blood
+//                                                      ^^^^^ keyword.other.effect.blood
+//                                                            ^ support.type.blood
+    lanes: simd<f32, 4>
+//  ^^^^^ variable.other.member.blood
+//         ^^^^ storage.type.primitive.blood
+//              ^^^ storage.type.primitive.blood
+//                   ^ constant.numeric.value.blood
+}
+// <- meta.struct.blood meta.block.blood punctuation.section.block.end.blood
+
+///[ Enums ]///
+
+@derive(Copy, Eq) pub enum Status { Open, Paid { at: u64 }, Pt(u64, str) }
+//                ^^^ storage.modifier.access.blood
+//                    ^^^^ keyword.declaration.enum.blood
+//                         ^^^^^^ entity.name.enum.blood
+//                                  ^^^^ entity.name.constant.variant.blood
+//                                        ^^^^ entity.name.constant.variant.blood
+//                                               ^^ variable.other.member.blood
+//                                                          ^^ entity.name.constant.variant.blood
+//                                                             ^^^ storage.type.primitive.blood
+
+///[ Functions ]///
+
+pub fn Line.total<T: Show>(l: Line, mut out: str, move x: T, _: u8) -> u64 needs { std.sys.Fs } fails { TooBig, E } {
+//  ^^ keyword.declaration.function.blood
+//     ^^^^ support.type.blood
+//          ^^^^^ entity.name.function.blood
+//                ^ variable.parameter.type.blood
+//                   ^^^^ support.type.blood
+//                        ^ punctuation.section.parameters.begin.blood
+//                         ^ meta.function.parameters.blood variable.parameter.blood
+//                            ^^^^ support.type.blood
+//                                  ^^^ storage.modifier.blood
+//                                      ^^^ variable.parameter.blood
+//                                                ^^^^ storage.modifier.blood
+//                                                           ^ variable.language.anonymous.blood
+//                                                                ^ punctuation.section.parameters.end.blood
+//                                                                  ^^ punctuation.separator.return-type.blood
+//                                                                     ^^^ storage.type.primitive.blood
+//                                                                         ^^^^^ keyword.other.effect.blood
+//                                                                               ^ punctuation.section.block.begin.blood
+//                                                                                 ^^^ variable.other.namespace.blood
+//                                                                                         ^^ support.type.blood
+//                                                                                            ^ punctuation.section.block.end.blood
+//                                                                                              ^^^^^ keyword.other.effect.blood
+//                                                                                                      ^^^^^^ support.type.blood
+//                                                                                                                  ^ meta.block.blood
+    l.qty * 3
+//  ^ variable.other.blood
+//   ^ punctuation.accessor.dot.blood
+//    ^^^ variable.other.member.blood
+//        ^ keyword.operator.arithmetic.blood
+}
+
+fn pick(a: str, n: u64 = 3) -> view str from a, b
+//                       ^ constant.numeric.value.blood
+//                                      ^^^^ keyword.other.from.blood
+//                                           ^ variable.parameter.blood
+//                                              ^ variable.parameter.blood
+    requires n > 0 && scope
+//  ^^^^^^^^ keyword.other.contract.blood
+//             ^ keyword.operator.comparison.blood
+//                    ^^^^^ variable.other.blood
+    ensures { r => r.len() > 0 }
+//  ^^^^^^^ keyword.other.contract.blood
+//            ^ variable.parameter.blood
+//              ^^ keyword.declaration.function.arrow.blood
+//                   ^^^ variable.function.blood
+{
+// <- meta.block.blood punctuation.section.block.begin.blood
+}
+
+fn load(p: Ptr<u8>, n: u64) -> u64 = @intrinsic("rt_load_u64");
+//                                 ^ keyword.operator.assignment.blood
+//                                    ^^^^^^^^^ variable.annotation.blood
+//                                              ^^^^^^^^^^^^^ string.quoted.double.blood
+//                                                            ^ punctuation.terminator.statement.blood
+
+///[ Services, layers, bundles, traits, impls, aliases, consts ]///
+
+shareable extern service Libc {
+// <- storage.modifier.blood
+//        ^^^^^^ storage.modifier.blood
+//               ^^^^^^^ keyword.declaration.service.blood
+//                       ^^^^ entity.name.type.service.blood
+    @c_symbol("environ") fn printf(@ptr fmt: [u8], ...rest: i32) -> i32
+//   ^^^^^^^^ variable.annotation.blood
+//                          ^^^^^^ entity.name.function.blood
+//                                  ^^^ variable.annotation.blood
+//                                      ^^^ variable.parameter.blood
+//                                                 ^^^ keyword.operator.variadic.blood
+    fn puts(s: std.ffi.CStr) -> i32 = "puts"
+//  ^^ keyword.declaration.function.blood
+//                                    ^^^^^^ string.quoted.double.blood
+}
+
+service Clock default std.sys.Live { fn now() -> i64 }
+// <- keyword.declaration.service.blood
+//      ^^^^^ entity.name.type.service.blood
+//            ^^^^^^^ storage.modifier.blood
+//                            ^^^^ support.type.blood
+
+layer Clock.Fixed(at: i64): Clock, Env needs { Log } fails { Bad } {
+// <- keyword.declaration.layer.blood
+//    ^^^^^ support.type.blood
+//          ^^^^^ entity.name.type.layer.blood
+//                ^^ variable.parameter.blood
+//                          ^^^^^ support.type.blood
+//                                 ^^^ support.type.blood
+//                                     ^^^^^ keyword.other.effect.blood
+    let base: i64 = 0
+//  ^^^ keyword.declaration.variable.blood
+//      ^^^^ variable.other.readwrite.blood
+//            ^^^ storage.type.primitive.blood
+    defer close(move fd)
+//  ^^^^^ keyword.control.flow.defer.blood
+//        ^^^^^ variable.function.blood
+//              ^^^^ storage.modifier.blood
+    ..
+//  ^^ keyword.operator.range.blood
+}
+
+bundle Host = { std.sys.Fs, Clock.Live }
+// <- keyword.declaration.bundle.blood
+//     ^^^^ entity.name.type.bundle.blood
+//                      ^^ support.type.blood
+
+trait std.Eq<Rhs = Self> { fn eq(a: Self, b: Rhs) -> bool }
+// <- keyword.declaration.trait.blood
+//        ^^ entity.name.type.trait.blood
+//                 ^^^^ variable.language.self-type.blood
+
+impl<T: Eq> std.Eq for Vec<T> {}
+// <- keyword.declaration.impl.blood
+//   ^ variable.parameter.type.blood
+//              ^^ support.type.blood
+//                 ^^^ keyword.declaration.impl.blood
+//                     ^^^ support.type.blood
+//                         ^ support.type.blood
+
+impl std.Copy for Line;
+//                ^^^^ support.type.blood
+//                    ^ punctuation.terminator.statement.blood
+
+type Percent = u64 where self <= 100
+// <- keyword.declaration.type.blood
+//   ^^^^^^^ entity.name.type.alias.blood
+//             ^^^ storage.type.primitive.blood
+//                 ^^^^^ keyword.other.where.blood
+//                       ^^^^ variable.language.self.blood
+//                            ^^ keyword.operator.comparison.blood
+
+priv const WORD_LO_MASK: u64 = 0x03ff_0000u64
+//   ^^^^^ keyword.declaration.constant.blood
+//         ^^^^^^^^^^^^ entity.name.constant.blood
+//                             ^^^^^^^^^^^^^^ meta.number.integer.hexadecimal.blood
+//                             ^^ constant.numeric.base.blood
+//                               ^^^^^^^^^ constant.numeric.value.blood
+//                                        ^^^ constant.numeric.suffix.blood
+
+///[ Tests ]///
+
+test "costs $5 and $name \"q\"" (seed: u64, mut t: std.Tape) provide { std.sys.MemFs } {
+// <- keyword.declaration.test.blood
+//   ^ punctuation.definition.string.begin.blood
+//    ^^^^^^^^^^^^^^^^^^^^^^^^ string.quoted.double.blood entity.name.function.test.blood
+//                 ^^^^^ - meta.interpolation
+//                       ^^ constant.character.escape.blood
+//                               ^^^^ variable.parameter.blood
+//                                                           ^^^^^^^ keyword.control.provide.blood
+//                                                                             ^^^^^ support.type.blood
+    assert std.r#test.TempDir.new()? == x
+//  ^^^^^^ keyword.other.assert.blood
+//             ^^^^^^ variable.other.member.blood
+//                    ^^^^^^^ support.type.blood
+//                            ^^^ variable.function.blood
+//                                 ^ keyword.operator.propagate.blood
+//                                   ^^ keyword.operator.comparison.blood
+}
+
+prop "in range" (n: u64) where n < 10 { assert n < 10 }
+// <- keyword.declaration.property.blood
+//                       ^^^^^ keyword.other.where.blood
+//                               ^ keyword.operator.comparison.blood
+//                                      ^^^^^^ keyword.other.assert.blood
+
+///[ Numbers ]///
+
+fn numbers() {
+    let _ = [0xDEAD_beef, 0b1010u8, 0O17, 1_000, 1.5e-3_f64, 1f32, 2e10, 0..5, 1..=9u8]
+//      ^ variable.language.anonymous.blood
+//           ^^^^^^^^^^^ meta.number.integer.hexadecimal.blood
+//                        ^^^^^^^^ meta.number.integer.binary.blood
+//                                  ^^^^ meta.number.integer.octal.blood
+//                                        ^^^^^ meta.number.integer.decimal.blood
+//                                               ^^^^^^^^^^ meta.number.float.decimal.blood
+//                                                     ^^^^ constant.numeric.suffix.blood
+//                                                           ^^^^ meta.number.float.decimal.blood
+//                                                                 ^^^^ meta.number.float.decimal.blood
+//                                                                       ^ meta.number.integer.decimal.blood
+//                                                                        ^^ keyword.operator.range.blood
+//                                                                          ^ meta.number.integer.decimal.blood
+//                                                                              ^^^ keyword.operator.range.blood
+    let bad = 10u128 + 1_ + 0xZZ
+//            ^^^^^^ invalid.illegal.numeric.blood
+//                     ^^ invalid.illegal.numeric.blood
+//                          ^^^^ invalid.illegal.numeric.blood
+    pair.1.0.len()
+//       ^ variable.other.member.blood
+//         ^ variable.other.member.blood
+//           ^^^ variable.function.blood
+}
+
+///[ Strings ]///
+
+fn strings() {
+    let a = "hi $name.x, ${user.name + f("}")} $$5 $ 5 \n\u{1F600}\x41 \q \$"
+//          ^^^^ meta.string.blood string.quoted.double.blood
+//              ^^^^^ meta.string.blood meta.interpolation.blood - string
+//              ^ punctuation.definition.variable.blood
+//               ^^^^ variable.other.blood
+//                   ^^^^ string.quoted.double.blood - meta.interpolation
+//                       ^^ punctuation.section.interpolation.begin.blood
+//                         ^^^^ variable.other.blood - string
+//                              ^^^^ variable.other.member.blood
+//                                       ^^^ meta.interpolation.blood string.quoted.double.blood
+//                                           ^ punctuation.section.interpolation.end.blood
+//                                             ^^ constant.character.escape.blood
+//                                                 ^^^ string.quoted.double.blood - constant
+//                                                     ^^^^^^^^^^^^^^^ constant.character.escape.blood
+//                                                                     ^^ invalid.illegal.escape.blood
+//                                                                        ^^ invalid.illegal.escape.blood
+//                                                                          ^ punctuation.definition.string.end.blood
+    let r = [r"\d+$x", r#"say "hi" ${no}"#, r##"a"#b"##]
+//           ^ storage.type.string.blood
+//            ^^^^^^^ string.quoted.double.raw.blood - constant - meta.interpolation
+//                       ^^^^^^^^^^^^^^^^^ string.quoted.double.raw.blood - meta.interpolation
+//                                        ^ punctuation.separator.sequence.blood
+//                                               ^^^ string.quoted.double.raw.blood - punctuation
+//                                                  ^^^ punctuation.definition.string.end.blood
+    let b = b"\xFF $x \u"
+//          ^ storage.type.string.blood
+//            ^^^^ constant.character.escape.blood
+//                 ^^ string.quoted.double.blood - meta.interpolation
+//                    ^^ invalid.illegal.escape.blood
+    let c = c"puts"
+//          ^ storage.type.string.blood
+    let q = ['"', '\'', '\n', 'é', '\u{+41}']
+//           ^^^ string.quoted.single.blood
+//              ^ punctuation.separator.sequence.blood
+//                 ^^ constant.character.escape.blood
+//                            ^^^ string.quoted.single.blood
+//                                  ^^^^^^^ constant.character.escape.blood
+    let t = std.url"https://x.dev/$id"
+//          ^^^ variable.other.blood
+//              ^^^ variable.function.tagged-string.blood
+//                 ^^^^^^^^^^^^^^^ string.quoted.double.blood
+//                                ^^^ meta.interpolation.blood
+    let d = """
+//          ^^^ punctuation.definition.string.begin.blood
+        SELECT "a", ""
+//      ^^^^^^^^^^^^^^ string.quoted.triple.blood
+        FROM ${table} \t
+//           ^^^^^^^^ meta.interpolation.blood - string
+//                    ^^ constant.character.escape.blood
+        """
+//      ^^^ punctuation.definition.string.end.blood
+    d
+//  ^ variable.other.blood - string
+}
+
+///[ Control flow ]///
+
+fn control(xs: [Row]) {
+    if x is .Some(v) && !done { 1 } else if a { 2 } else { 3 }
+//  ^^ keyword.control.conditional.blood
+//       ^^ keyword.operator.word.is.blood
+//          ^ punctuation.accessor.dot.blood
+//           ^^^^ constant.other.variant.blood
+//                      ^ keyword.operator.logical.blood
+//                                  ^^^^ keyword.control.conditional.blood
+//                                       ^^ keyword.control.conditional.blood
+    let .Some(v) = x else { return }
+//       ^^^^ constant.other.variant.blood
+//                   ^^^^ keyword.control.conditional.blood
+//                          ^^^^^^ keyword.control.flow.return.blood
+    let assert .Ok(w) = r
+//      ^^^^^^ keyword.other.assert.blood
+    match x.kind {
+//  ^^^^^ keyword.control.conditional.match.blood
+//          ^^^^ variable.other.member.blood
+        .Some(v) if v > 0 => v,
+//       ^^^^ constant.other.variant.blood
+//               ^^ keyword.control.conditional.blood
+//                        ^^ keyword.operator.arrow.blood
+        Shape.Pt(a, _) | .Note { tag: "ok", .. } => { x.y() }
+//      ^^^^^ support.type.blood
+//            ^^ constant.other.variant.blood
+//                     ^ keyword.operator.bitwise.blood
+//                               ^^^ variable.other.member.blood
+//                                          ^^ keyword.operator.range.blood
+        other => fail .Bad { code: 42 }
+//      ^^^^^ variable.other.blood
+//               ^^^^ keyword.control.flow.fail.blood
+//                     ^^^ constant.other.variant.blood
+    }
+    match all { a => b }
+//        ^^^ variable.other.blood
+//              ^ variable.other.blood
+//                ^^ keyword.operator.arrow.blood
+    for (i, x): (u64, Row) in mut xs { }
+//  ^^^ keyword.control.loop.for.blood
+//               ^^^ storage.type.primitive.blood
+//                         ^^ keyword.control.loop.in.blood
+//                            ^^^ storage.modifier.blood
+//                                   ^ punctuation.section.block.begin.blood
+    loop (i: u64 = 0, acc: Vec<u64> = []) {
+//  ^^^^ keyword.control.loop.blood
+//        ^ variable.parameter.blood
+//           ^^^ storage.type.primitive.blood
+//                    ^^^ variable.parameter.blood
+        if i > n { break acc }
+//                 ^^^^^ keyword.control.flow.break.blood
+        continue(i + 1, acc)
+//      ^^^^^^^^ keyword.control.flow.continue.blood
+    }
+    while i < n { i += 1 }
+//  ^^^^^ keyword.control.loop.while.blood
+//          ^ keyword.operator.comparison.blood
+//                  ^^ keyword.operator.assignment.augmented.blood
+    let names = [e.name.clone() for e in xs if e.ok]
+//                              ^^^ keyword.control.loop.for.blood
+//                                    ^^ keyword.control.loop.in.blood
+//                                          ^^ keyword.control.conditional.blood
+    let n = try { f()? } catch { TooBig { .. } | .Gone => 1, _ => ? } ?? 2
+//          ^^^ keyword.control.exception.try.blood
+//                       ^^^^^ keyword.control.exception.catch.blood
+//                               ^^^^^^ support.type.blood
+//                                                                    ^^ keyword.operator.null-coalescing.blood
+}
+
+///[ Concurrency ]///
+
+fn tasks() {
+    scope(max_concurrency = 4) { let t = fork { work() } }
+//  ^^^^^ keyword.control.concurrency.blood
+//                                       ^^^^ keyword.control.concurrency.blood
+    let a = race { { slow()? }, { fast()? } }
+//          ^^^^ keyword.control.concurrency.blood
+    with_timeout(d) { all { a(), b() } }
+//  ^^^^^^^^^^^^ keyword.control.concurrency.blood
+//                    ^^^ keyword.control.concurrency.blood
+    xs.all { x => x }
+//     ^^^ variable.function.blood
+}
+
+///[ Calls, closures, generics ]///
+
+fn calls() {
+    xs.filter { x => x.ok }.map({ (a: T, b: T) -> Ordering => b.n.cmp(a.n) })
+//     ^^^^^^ variable.function.blood
+//              ^ variable.parameter.blood
+//                ^^ keyword.declaration.function.arrow.blood
+//                          ^^^ variable.function.blood
+//                                 ^ variable.parameter.blood
+//                                    ^ support.type.blood
+//                                                ^^^^^^^^ support.type.blood
+//                                                         ^^ keyword.declaration.function.arrow.blood
+    verify.property(seed: 494, trials: 200) { mut t =>
+//         ^^^^^^^^ variable.function.blood
+//                  ^^^^ variable.parameter.blood
+//                                            ^^^ storage.modifier.blood
+//                                                ^ variable.parameter.blood
+        t.draw<u64>() < Vec.new<Option<str>>()
+//        ^^^^ variable.function.blood
+//            ^ punctuation.definition.generic.begin.blood
+//             ^^^ storage.type.primitive.blood
+//                    ^ keyword.operator.comparison.blood
+//                      ^^^ support.type.blood
+//                          ^^^ variable.function.blood
+//                                        ^^ punctuation.definition.generic.end.blood
+    }
+    xs.fold(0, |acc: u64, x| -> u64 { acc | x })
+//             ^ punctuation.section.parameters.begin.blood
+//              ^^^ variable.parameter.blood
+//                   ^^^ storage.type.primitive.blood
+//                        ^ variable.parameter.blood
+//                         ^ punctuation.section.parameters.end.blood
+//                                        ^ keyword.operator.bitwise.blood
+    spawn(|| -> () { x || y })
+//        ^^ punctuation.section.parameters.blood
+//                     ^^ keyword.operator.logical.blood
+    each(xs) |mut v: u64| { v }
+//           ^ punctuation.section.parameters.begin.blood
+//            ^^^ storage.modifier.blood
+//                ^ variable.parameter.blood
+//                   ^^^ storage.type.primitive.blood
+//                      ^ punctuation.section.parameters.end.blood
+    run(
+        // a note
+        |x, y| x | y,
+//      ^ punctuation.section.parameters.begin.blood
+//       ^ variable.parameter.blood
+//          ^ variable.parameter.blood
+//           ^ punctuation.section.parameters.end.blood
+//               ^ keyword.operator.bitwise.blood
+        done: |z| z,
+//      ^^^^ variable.parameter.blood
+//             ^ variable.parameter.blood
+    )
+    let m = std.u64.MAX - Option<str>.None + a < b
+//              ^^^ variable.other.member.blood
+//                  ^^^ variable.other.constant.blood
+//                        ^^^^^^ support.type.blood
+//                              ^ punctuation.definition.generic.begin.blood
+//                                    ^^^^ constant.other.variant.blood
+//                                             ^ keyword.operator.comparison.blood
+    let next = Row { n: 6, type, ..old }
+//                   ^ variable.other.member.blood
+//                         ^^^^ variable.other.blood
+//                               ^^ keyword.operator.range.blood
+}
+
+///[ Contextual words are ordinary names ]///
+
+fn contextual(from: str, type: u64, scope: Scope) -> bool {
+//            ^^^^ variable.parameter.blood
+//                       ^^^^ variable.parameter.blood
+//                                  ^^^^^ variable.parameter.blood
+    let str = from.len() + scope.test(r#fn)
+//      ^^^ variable.other.readwrite.blood
+//            ^^^^ variable.other.blood
+//                         ^^^^^ variable.other.blood
+//                               ^^^^ variable.function.blood
+//                                    ^^^^ variable.other.blood
+    let fail = 1
+//      ^^^^ variable.other.readwrite.blood
+    f(assert, all, layer)
+//    ^^^^^^ variable.other.blood
+//            ^^^ variable.other.blood
+//                 ^^^^^ variable.other.blood
+    for type in types { type.from() }
+//      ^^^^ variable.other.blood
+//           ^^ keyword.control.loop.in.blood
+//                      ^^^^ variable.other.blood
+}
+
+///[ Quotes, holes, pins ]///
+
+fn derive() {
+    quote { match $scrut { ..$arms } + $(lit(b, 1)) + $src.$name }
+//  ^^^^^ keyword.other.quote.blood
+//                ^ punctuation.definition.variable.blood
+//                 ^^^^^ variable.other.splice.blood
+//                         ^^ keyword.operator.range.blood
+//                           ^ punctuation.definition.variable.blood
+//                                       ^^^ variable.function.blood
+//                                                          ^^^^ variable.other.splice.blood
+    quote { $tr.pack::<$(t)>($x) + $g::<u64>(1) + f::<Vec<u8>>(2) }
+//              ^^^^ variable.function.blood
+//                  ^^ punctuation.accessor.double-colon.blood
+//                    ^ punctuation.definition.generic.begin.blood
+//                         ^ punctuation.definition.generic.end.blood
+//                                   ^^ punctuation.accessor.double-colon.blood
+//                                     ^ punctuation.definition.generic.begin.blood
+//                                      ^^^ storage.type.primitive.blood
+//                                         ^ punctuation.definition.generic.end.blood
+//                                              ^ keyword.operator.arithmetic.blood
+//                                                   ^ punctuation.definition.generic.begin.blood
+//                                                          ^^ punctuation.definition.generic.end.blood
+    Vec.with_capacity<a.Pad<a.Mutex<Cache<K, V>>>>(shards)
+//      ^^^^^^^^^^^^^ variable.function.blood
+//                   ^ punctuation.definition.generic.begin.blood
+//                                       ^ punctuation.definition.generic.begin.blood
+//                                            ^^^^ punctuation.definition.generic.end.blood
+//                                                 ^^^^^^ variable.other.blood
+    f($x: u64, g@#1f2e)
+//     ^ variable.other.splice.blood
+//        ^^^ storage.type.primitive.blood
+//              ^^^^^^ constant.other.pin.blood
+}
+
+///[ Manifest ]///
+
+Package {
+// <- support.type.blood
+    caps: [.Fs, .Net]
+//  ^^^^ variable.other.member.blood
+//          ^^ constant.other.variant.blood
+}
+
+}
+// <- invalid.illegal.stray-bracket-end.blood

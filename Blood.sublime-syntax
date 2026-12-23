@@ -1,0 +1,1322 @@
+%YAML 1.2
+---
+# Sublime Text syntax for the Blood programming language.
+# https://github.com/anomalyco/blood
+#
+# Follows the compiler's own front end, not just its editor grammars:
+#   compiler/syntax/parse/token/kinds.blood   reserved and contextual words, punctuation
+#   compiler/syntax/parse/lex.blood           numbers, comments, pins, shebang
+#   compiler/syntax/parse/string/             escapes, `$` holes, block/raw/byte/C strings
+#   compiler/syntax/parse/{item,type,expr}.blood
+#
+# Most of Blood's words are contextual (`type`, `from`, `all`, `scope`, `test` after a dot, ...), so
+# they are only highlighted where the parser would read them as keywords.
+name: Blood
+scope: source.blood
+version: 2
+
+file_extensions:
+  - blood
+
+first_line_match: ^#!.*\bblood\b
+
+variables:
+  # `_` alone is the wildcard, never a name. `r#fn` is the plain identifier `fn`.
+  ident: (?:(?:r#)?(?:[A-Za-z]\w*|_\w+)\b)
+  upper: (?:_*[A-Z]\w*\b)
+  constant: (?:(?:[A-Z][A-Z0-9]*_[A-Z0-9_]*|[A-Z]{2}[A-Z0-9_]*)\b)
+  path: (?:{{ident}}(?:\.{{ident}})*)
+
+  primitive: (?:(?:bool|str|[ui](?:8|16|32|64)|f(?:16|32|64)|(?:simd|buf)(?=\s*<))\b)
+  int_suffix: (?:[ui](?:8|16|32|64))
+  float_suffix: (?:_?f(?:32|64))
+  digits: (?:[0-9](?:[0-9_]*[0-9])?)
+  exponent: (?:[eE][-+]?{{digits}})
+
+  # A balanced `<...>` holding only things a type can hold, up to five levels deep.
+  type_chars: (?:->|[\w\s.,:;|()\[\]$?#])
+  generic_args_5: (?:<{{type_chars}}*>)
+  generic_args_4: (?:<(?:{{type_chars}}|{{generic_args_5}})*>)
+  generic_args_3: (?:<(?:{{type_chars}}|{{generic_args_4}})*>)
+  generic_args_2: (?:<(?:{{type_chars}}|{{generic_args_3}})*>)
+  generic_args: (?:<(?:{{type_chars}}|{{generic_args_2}})*>)
+
+  # `f(`, `f<T>(`, `f::<T>(`
+  call_ahead: (?=[ \t]*\(|(?:::)?{{generic_args}}\()
+  # `{ x => `, `{ => `, `{ (a: T) -> R => `
+  closure_ahead: (?=\{[^{}"=;]*=>)
+
+  # Words that cannot be the name after a contextual item keyword (`for type in ...`).
+  not_a_name: (?!(?:in|is|if|else|as|catch)\b)
+  item_name_ahead: (?=\s+{{not_a_name}}{{ident}})
+  # What follows a contextual word when it is an ordinary name (`fail = x`, `f(assert)`).
+  used_as_name: (?:\.|\s*(?:$|[=,:;)\]}+*/%&|^<>?]|!=|\.\.))
+
+contexts:
+  main:
+    - meta_include_prototype: false
+    - match: ''
+      push: [statements, shebang]
+
+  shebang:
+    - match: ^(#!).*$\n?
+      scope: comment.line.shebang.blood
+      captures:
+        1: punctuation.definition.comment.blood
+      pop: 1
+    - include: immediately-pop
+
+  statements:
+    - match: '[)\]}]'
+      scope: invalid.illegal.stray-bracket-end.blood
+    - include: statement
+
+  statement:
+    - include: comments
+    - include: declarations
+    - include: expressions
+
+  immediately-pop:
+    - match: ''
+      pop: 1
+
+  else-pop:
+    - match: (?=\S)
+      pop: 1
+
+  ###[ COMMENTS ]##############################################################
+
+  comments:
+    - match: ///+
+      scope: punctuation.definition.comment.blood
+      push: doc-comment-body
+    - match: //
+      scope: punctuation.definition.comment.blood
+      push: line-comment-body
+    # Blood has no block comments; the lexer refuses `/*`.
+    - match: /\*
+      scope: invalid.illegal.block-comment.blood
+
+  doc-comment-body:
+    - meta_scope: comment.line.documentation.blood
+    # `[[std.Vec.get]]` links a definition.
+    - match: (\[\[)({{path}})(\]\])
+      captures:
+        1: punctuation.definition.link.begin.blood
+        2: markup.underline.link.blood
+        3: punctuation.definition.link.end.blood
+    - match: $\n?
+      pop: 1
+
+  line-comment-body:
+    - meta_scope: comment.line.double-slash.blood
+    - match: $\n?
+      pop: 1
+
+  ###[ DECLARATIONS ]##########################################################
+
+  declarations:
+    - include: annotations
+    - include: modifiers
+
+    - match: \bnamespace\b
+      scope: keyword.declaration.namespace.blood
+      push: namespace-name
+
+    - match: \bfn\b
+      scope: keyword.declaration.function.blood
+      push: [function-signature, function-parameters, type-parameters, function-name]
+
+    - match: \bstruct\b
+      scope: keyword.declaration.struct.blood
+      push: [struct-body, type-parameters, struct-name]
+
+    - match: \benum\b
+      scope: keyword.declaration.enum.blood
+      push: [enum-body, type-parameters, enum-name]
+
+    - match: \btrait{{item_name_ahead}}
+      scope: keyword.declaration.trait.blood
+      push: [type-parameters, trait-name]
+
+    - match: \bimpl(?=\s*<|\s+{{not_a_name}}{{ident}})
+      scope: keyword.declaration.impl.blood
+      push: [impl-for, type, type-parameters]
+
+    - match: \bservice{{item_name_ahead}}
+      scope: keyword.declaration.service.blood
+      push: [service-default, type-parameters, service-name]
+
+    - match: \blayer{{item_name_ahead}}
+      scope: keyword.declaration.layer.blood
+      push: [layer-services, function-parameters, layer-name]
+
+    - match: \bbundle{{item_name_ahead}}
+      scope: keyword.declaration.bundle.blood
+      push: [bundle-items, bundle-name]
+
+    - match: \btype{{item_name_ahead}}
+      scope: keyword.declaration.type.blood
+      push: [type-alias-rule, type-alias-value, type-parameters, type-name]
+
+    - match: \bconst\b
+      scope: keyword.declaration.constant.blood
+      push: [type-annotation, constant-name]
+
+    - match: \btest(?=\s*r?#*")
+      scope: keyword.declaration.test.blood
+      push: [test-guard, function-parameters, test-name]
+    - match: \bprop(?=\s*r?#*")
+      scope: keyword.declaration.property.blood
+      push: [test-guard, function-parameters, test-name]
+
+    - match: \blet\b
+      scope: keyword.declaration.variable.blood
+      push: let-binding
+
+  modifiers:
+    - match: \bpriv\b
+      scope: storage.modifier.access.blood
+    - match: \bpub(?=\s+[A-Za-z_]|\s*$)
+      scope: storage.modifier.access.blood
+    - match: \blinear(?=\s+(?:struct|enum)\b)
+      scope: storage.modifier.blood
+    - match: \bshareable(?=\s+(?:extern|service)\b)
+      scope: storage.modifier.blood
+    - match: \bextern(?=\s+service\b)
+      scope: storage.modifier.blood
+
+  binders:
+    - match: \b(?:mut|move)\b
+      scope: storage.modifier.blood
+
+  # The dotted owner of a declared name: `Line.` in `fn Line.total`.
+  declaration-owner:
+    - match: ({{upper}})(\.)
+      captures:
+        1: support.type.blood
+        2: punctuation.accessor.dot.blood
+    - match: ({{ident}})(\.)
+      captures:
+        1: variable.other.namespace.blood
+        2: punctuation.accessor.dot.blood
+
+  namespace-name:
+    - match: '{{path}}'
+      scope: entity.name.namespace.blood
+      pop: 1
+    - include: else-pop
+
+  function-name:
+    - include: declaration-owner
+    - match: '{{ident}}'
+      scope: entity.name.function.blood
+      pop: 1
+    - include: else-pop
+
+  struct-name:
+    - include: declaration-owner
+    - match: '{{ident}}'
+      scope: entity.name.type.struct.blood
+      pop: 1
+    - include: else-pop
+
+  enum-name:
+    - include: declaration-owner
+    - match: '{{ident}}'
+      scope: entity.name.enum.blood
+      pop: 1
+    - include: else-pop
+
+  trait-name:
+    - include: declaration-owner
+    - match: '{{ident}}'
+      scope: entity.name.type.trait.blood
+      pop: 1
+    - include: else-pop
+
+  service-name:
+    - include: declaration-owner
+    - match: '{{ident}}'
+      scope: entity.name.type.service.blood
+      pop: 1
+    - include: else-pop
+
+  layer-name:
+    - include: declaration-owner
+    - match: '{{ident}}'
+      scope: entity.name.type.layer.blood
+      pop: 1
+    - include: else-pop
+
+  bundle-name:
+    - include: declaration-owner
+    - match: '{{ident}}'
+      scope: entity.name.type.bundle.blood
+      pop: 1
+    - include: else-pop
+
+  type-name:
+    - include: declaration-owner
+    - match: '{{ident}}'
+      scope: entity.name.type.alias.blood
+      pop: 1
+    - include: else-pop
+
+  constant-name:
+    - include: declaration-owner
+    - match: '{{ident}}'
+      scope: entity.name.constant.blood
+      pop: 1
+    - include: else-pop
+
+  ###[ FUNCTIONS ]#############################################################
+
+  function-parameters:
+    - match: \(
+      scope: punctuation.section.parameters.begin.blood
+      set: parameters-body
+    - include: else-pop
+
+  parameters-body:
+    - meta_scope: meta.function.parameters.blood
+    - match: \)
+      scope: punctuation.section.parameters.end.blood
+      pop: 1
+    - match: (?=\})
+      pop: 1
+    - include: comments
+    - include: annotations
+    - include: parameter
+
+  # `mut name: T = default`, shared by functions, closures and `loop (...)` states.
+  parameter:
+    - match: \.\.\.
+      scope: keyword.operator.variadic.blood
+    - match: \b(?:mut|move|view)\b(?!\s*[:=])
+      scope: storage.modifier.blood
+    - match: \b_\b
+      scope: variable.language.anonymous.blood
+    - match: '{{ident}}'
+      scope: variable.parameter.blood
+    - match: ':'
+      scope: punctuation.separator.type.blood
+      push: type
+    - match: '='
+      scope: keyword.operator.assignment.blood
+      push: parameter-default
+    - match: ','
+      scope: punctuation.separator.sequence.blood
+
+  parameter-default:
+    # Parameters may also be separated by a line break alone.
+    - match: (?=[,)}]|{{ident}}\s*:)
+      pop: 1
+    - include: expressions
+
+  function-signature:
+    - include: comments
+    - match: ->
+      scope: punctuation.separator.return-type.blood
+      push: type
+    - match: \b(?:needs|fails)\b
+      scope: keyword.other.effect.blood
+      push: effect-row
+    - match: \bfrom\b
+      scope: keyword.other.from.blood
+      push: from-names
+    - match: \brequires\b
+      scope: keyword.other.contract.blood
+      push: contract
+    - match: \bensures\b
+      scope: keyword.other.contract.blood
+      push: [contract, contract-closure]
+    # `= "c_symbol"` in an extern service, or `= @intrinsic("name")`
+    - match: =
+      scope: keyword.operator.assignment.blood
+      pop: 1
+    - include: else-pop
+
+  effect-row:
+    - match: \{
+      scope: punctuation.section.block.begin.blood
+      set: type-list-body
+    # `fails E` forwards the caller's error row.
+    - match: \bE\b
+      scope: support.type.blood
+      pop: 1
+    - include: else-pop
+
+  type-list-body:
+    - meta_scope: meta.block.blood
+    - match: \}
+      scope: punctuation.section.block.end.blood
+      pop: 1
+    - match: ','
+      scope: punctuation.separator.sequence.blood
+    - include: comments
+    - match: (?=[$\w])
+      push: type
+    - match: '[)\]]'
+      scope: invalid.illegal.stray-bracket-end.blood
+
+  from-names:
+    - match: \{
+      scope: punctuation.section.block.begin.blood
+      set: from-names-body
+    - match: ','
+      scope: punctuation.separator.sequence.blood
+    - match: (?!(?:needs|fails|requires|ensures|fn|pub|priv|test)\b){{ident}}
+      scope: variable.parameter.blood
+    - include: else-pop
+
+  from-names-body:
+    - meta_scope: meta.block.blood
+    - match: \}
+      scope: punctuation.section.block.end.blood
+      pop: 1
+    - match: ','
+      scope: punctuation.separator.sequence.blood
+    - match: '{{ident}}'
+      scope: variable.parameter.blood
+
+  # `requires n > 0` ends at the body's brace, like an `if` condition.
+  contract:
+    - match: (?=[{};)\]@]|///|\b(?:requires|ensures|fn|pub|priv)\b)
+      pop: 1
+    - include: comments
+    - include: condition-expressions
+
+  # `ensures { r => r > 0 }`
+  contract-closure:
+    - match: '{{closure_ahead}}\{'
+      scope: punctuation.section.block.begin.blood
+      set: [block-body, closure-parameters]
+    - include: else-pop
+
+  ###[ STRUCTS AND ENUMS ]#####################################################
+
+  struct-body:
+    - match: \{
+      scope: punctuation.section.block.begin.blood
+      set: fields-body
+    - include: comments
+    - include: else-pop
+
+  fields-body:
+    - meta_scope: meta.struct.blood meta.block.blood
+    - match: \}
+      scope: punctuation.section.block.end.blood
+      pop: 1
+    - include: comments
+    - include: annotations
+    - match: '{{ident}}(?=\s*:)'
+      scope: variable.other.member.blood
+    - include: modifiers
+    - match: ':'
+      scope: punctuation.separator.type.blood
+      push: type
+    - match: '='
+      scope: keyword.operator.assignment.blood
+      push: field-default
+    - match: ','
+      scope: punctuation.separator.sequence.blood
+    - match: '[)\]]'
+      scope: invalid.illegal.stray-bracket-end.blood
+
+  field-default:
+    - match: (?=[,}]|///|@|{{ident}}\s*:|(?:pub|priv)\s)
+      pop: 1
+    - include: comments
+    - include: expressions
+
+  enum-body:
+    - match: \{
+      scope: punctuation.section.block.begin.blood
+      set: variants-body
+    - include: comments
+    - include: else-pop
+
+  variants-body:
+    - meta_scope: meta.enum.blood meta.block.blood
+    - match: \}
+      scope: punctuation.section.block.end.blood
+      pop: 1
+    - include: comments
+    - include: annotations
+    - include: modifiers
+    - match: '{{ident}}'
+      scope: entity.name.constant.variant.blood
+    - match: \{
+      scope: punctuation.section.block.begin.blood
+      push: fields-body
+    - match: \(
+      scope: punctuation.section.group.begin.blood
+      push: type-group-body
+    - match: ','
+      scope: punctuation.separator.sequence.blood
+    - match: '[)\]]'
+      scope: invalid.illegal.stray-bracket-end.blood
+
+  ###[ OTHER ITEMS ]###########################################################
+
+  # The `for Type` half of `impl Trait for Type`.
+  impl-for:
+    - match: \bfor\b
+      scope: keyword.declaration.impl.blood
+      set: type
+    - include: else-pop
+
+  service-default:
+    - match: \bdefault\b
+      scope: storage.modifier.blood
+      set: type
+    - include: else-pop
+
+  layer-services:
+    - match: ':'
+      scope: punctuation.separator.type.blood
+      push: type
+    - match: ','
+      scope: punctuation.separator.sequence.blood
+      push: type
+    - match: '='
+      scope: keyword.operator.assignment.blood
+      set: bundle-list
+    - match: \b(?:needs|fails)\b
+      scope: keyword.other.effect.blood
+      push: effect-row
+    - include: comments
+    - include: else-pop
+
+  bundle-items:
+    - match: '='
+      scope: keyword.operator.assignment.blood
+      set: bundle-list
+    - include: else-pop
+
+  bundle-list:
+    - match: \{
+      scope: punctuation.section.block.begin.blood
+      set: type-list-body
+    - include: else-pop
+
+  type-alias-value:
+    - match: '='
+      scope: keyword.operator.assignment.blood
+      set: type
+    - include: else-pop
+
+  # `type Percent = u64 where self <= 100`
+  type-alias-rule:
+    - match: \bwhere\b
+      scope: keyword.other.where.blood
+      pop: 1
+    - include: else-pop
+
+  # `prop "name" (n: u64) where n > 0 { ... }`
+  test-guard:
+    - match: \bwhere\b
+      scope: keyword.other.where.blood
+      set: condition
+    - include: else-pop
+
+  # A test's name is plain text: escapes work, `$` holes do not.
+  test-name:
+    - include: raw-strings
+    - match: \"
+      scope: punctuation.definition.string.begin.blood
+      set: test-name-body
+    - include: else-pop
+
+  test-name-body:
+    - meta_scope: meta.string.blood string.quoted.double.blood
+    - meta_content_scope: entity.name.function.test.blood
+    - match: \"
+      scope: punctuation.definition.string.end.blood
+      pop: 1
+    - include: string-escapes
+
+  let-binding:
+    - match: (?=[;})\]])
+      pop: 1
+    - match: '='
+      scope: keyword.operator.assignment.blood
+      pop: 1
+    # `let assert .Some(x) = y`
+    - match: \bassert\b(?!\s*[:=])
+      scope: keyword.other.assert.blood
+    - match: '{{ident}}(?=\s*[:=])'
+      scope: variable.other.readwrite.blood
+    - match: ':'
+      scope: punctuation.separator.type.blood
+      push: type
+    - include: comments
+    - include: condition-expressions
+    - include: braces
+
+  type-annotation:
+    - match: ':'
+      scope: punctuation.separator.type.blood
+      set: type
+    - include: else-pop
+
+  ###[ TYPES ]#################################################################
+
+  # Exactly one type, then pop.
+  type:
+    - include: comments
+    - match: \b(?:view|dyn)(?=\s*[\w(\[|$])
+      scope: storage.modifier.blood
+    - include: binders
+    - match: \bfn(?=\s*\()
+      scope: storage.type.function.blood
+    - match: \bSelf\b
+      scope: variable.language.self-type.blood
+      set: type-tail
+    - match: '{{primitive}}(?!\.)'
+      scope: storage.type.primitive.blood
+      set: type-tail
+    - match: '{{upper}}'
+      scope: support.type.blood
+      set: type-tail
+    - match: '{{ident}}'
+      scope: variable.other.namespace.blood
+      set: type-tail
+    - match: \(
+      scope: punctuation.section.group.begin.blood
+      set: [type-tail, type-group-body]
+    - match: \[
+      scope: punctuation.section.brackets.begin.blood
+      set: [type-tail, type-brackets-body]
+    - match: \|\|
+      scope: punctuation.section.parameters.blood
+      set: type-tail
+    - match: \|
+      scope: punctuation.section.parameters.begin.blood
+      set: [type-tail, type-pipe-body]
+    - match: (?=\$)
+      set: [type-tail, splice]
+    - include: else-pop
+
+  type-tail:
+    - match: \.(?=[\w$])
+      scope: punctuation.accessor.dot.blood
+      set: type
+    - match: <
+      scope: punctuation.definition.generic.begin.blood
+      push: generic-arguments-body
+    - match: ->
+      scope: punctuation.separator.return-type.blood
+      set: type
+    # A callable type's own `from { a, b }` and `fails E`.
+    - match: \bfrom(?=\s*\{)
+      scope: keyword.other.from.blood
+      push: from-names
+    - match: \bfails(?=\s+E\b)
+      scope: keyword.other.effect.blood
+      push: effect-row
+    - include: else-pop
+
+  type-group-body:
+    - meta_scope: meta.group.blood
+    - match: \)
+      scope: punctuation.section.group.end.blood
+      pop: 1
+    - include: type-items
+
+  type-brackets-body:
+    - meta_scope: meta.brackets.blood
+    - match: \]
+      scope: punctuation.section.brackets.end.blood
+      pop: 1
+    - include: type-items
+
+  type-pipe-body:
+    - match: \|
+      scope: punctuation.section.parameters.end.blood
+      pop: 1
+    - include: type-items
+
+  generic-arguments-body:
+    - meta_scope: meta.generic.blood
+    - match: '>'
+      scope: punctuation.definition.generic.end.blood
+      pop: 1
+    - include: type-items
+
+  # Types separated by commas or line breaks, inside any bracket.
+  type-items:
+    - match: (?=[{}=)\]>])
+      pop: 1
+    - include: comments
+    - match: ','
+      scope: punctuation.separator.sequence.blood
+    - match: ;
+      scope: punctuation.separator.array-length.blood
+    - include: numbers
+    # `(name: T) -> R`
+    - match: ({{ident}})\s*(:)
+      captures:
+        1: variable.parameter.blood
+        2: punctuation.separator.type.blood
+    - match: (?=[\w(\[|$])
+      push: type
+
+  # `<T: Show + ?Discard, U = str>` on a declaration.
+  type-parameters:
+    - match: <
+      scope: punctuation.definition.generic.begin.blood
+      set: type-parameters-body
+    - include: else-pop
+
+  type-parameters-body:
+    - meta_scope: meta.generic.blood
+    - match: '>'
+      scope: punctuation.definition.generic.end.blood
+      pop: 1
+    - match: (?=[{}()])
+      pop: 1
+    - include: comments
+    - match: '{{ident}}'
+      scope: variable.parameter.type.blood
+    - match: ':'
+      scope: punctuation.separator.type.blood
+      push: type-bound
+    - match: '='
+      scope: keyword.operator.assignment.blood
+      push: type
+    - match: ','
+      scope: punctuation.separator.sequence.blood
+
+  type-bound-tail:
+    - match: \+
+      scope: keyword.operator.bound.blood
+      set: type-bound
+    - include: else-pop
+
+  type-bound:
+    - match: \?
+      scope: keyword.operator.relaxed-bound.blood
+    - match: (?=[\w$])
+      set: [type-bound-tail, type]
+    - include: else-pop
+
+  ###[ ANNOTATIONS ]###########################################################
+
+  annotations:
+    # `name@#1f2e` pins a definition's hash.
+    - match: (@#)\h+
+      scope: constant.other.pin.blood
+      captures:
+        1: punctuation.definition.constant.blood
+    - match: (@)({{path}})(\()
+      captures:
+        1: punctuation.definition.annotation.blood
+        2: variable.annotation.blood
+        3: punctuation.section.group.begin.blood
+      push: annotation-arguments
+    - match: (@)({{path}})
+      scope: meta.annotation.blood
+      captures:
+        1: punctuation.definition.annotation.blood
+        2: variable.annotation.blood
+
+  annotation-arguments:
+    - meta_scope: meta.annotation.blood
+    - match: \)
+      scope: punctuation.section.group.end.blood
+      pop: 1
+    - match: (?=\})
+      pop: 1
+    - include: comments
+    - include: labels
+    # `@repr(C, u8)`
+    - match: '{{primitive}}(?=\s*[,)])'
+      scope: storage.type.primitive.blood
+    - include: expressions
+
+  ###[ EXPRESSIONS ]###########################################################
+
+  expressions:
+    - include: strings
+    - include: numbers
+    - include: annotations
+    - include: splices
+    - include: control
+    - include: expression-heads
+    - include: block-calls
+    - include: braces
+    - include: operands
+    - include: operators
+
+  # Up to a head's `{`, where `scope`, `all`, ... stay names and `f { x => ... }` is refused.
+  condition-expressions:
+    - include: strings
+    - include: numbers
+    - include: annotations
+    - include: splices
+    - include: control
+    - include: operands
+    - include: operators
+
+  operands:
+    - include: constants
+    - include: groups
+    - include: names
+
+  control:
+    - match: \b(?:if|else)\b(?!\s*:)
+      scope: keyword.control.conditional.blood
+      push: if-condition
+    - match: \bmatch\b
+      scope: keyword.control.conditional.match.blood
+      push: [match-body, condition]
+    - match: \bwhile\b
+      scope: keyword.control.loop.while.blood
+      push: condition
+    - match: \bfor\b
+      scope: keyword.control.loop.for.blood
+      push: [condition, for-pattern]
+    - match: \bloop\b
+      scope: keyword.control.loop.blood
+      push: loop-states
+    - match: \bcontinue\b
+      scope: keyword.control.flow.continue.blood
+    - match: \bbreak\b
+      scope: keyword.control.flow.break.blood
+    - match: \breturn\b
+      scope: keyword.control.flow.return.blood
+    - match: \btry\b(?!{{used_as_name}})
+      scope: keyword.control.exception.try.blood
+    - match: \bcatch(?=\s*\{)
+      scope: keyword.control.exception.catch.blood
+      push: match-body
+    - match: \bfail\b(?!{{used_as_name}})
+      scope: keyword.control.flow.fail.blood
+    - match: \b(?:err)?defer\b(?!{{used_as_name}})
+      scope: keyword.control.flow.defer.blood
+    - match: \bassert\b(?!{{used_as_name}})
+      scope: keyword.other.assert.blood
+    - match: \bprovide(?=\s*\{)
+      scope: keyword.control.provide.blood
+    # Retired forms the parser still reserves in order to refuse them.
+    - match: \b(?:recur|region)\b
+      scope: invalid.deprecated.blood
+
+  # Contextual words that are only keywords in front of their own bracket.
+  expression-heads:
+    - match: \bscope(?=\s*\{|\s*\(\s*max_concurrency\b)
+      scope: keyword.control.concurrency.blood
+    - match: \b(?:fork|all|race_ok|race)(?=\s*\{)
+      scope: keyword.control.concurrency.blood
+    - match: \bwith_timeout(?=\s*\()
+      scope: keyword.control.concurrency.blood
+    - match: \bquote(?=\s*\{)
+      scope: keyword.other.quote.blood
+
+  if-condition:
+    # The `if` of an `else if` brings its own condition.
+    - match: (?=\bif\b)
+      pop: 1
+    - include: condition
+
+  condition:
+    - match: (?=[{};)\]]|=>)
+      pop: 1
+    - include: comments
+    - include: condition-expressions
+
+  for-pattern:
+    - match: \bin\b
+      scope: keyword.control.loop.in.blood
+      set: for-binder
+    - match: ':'
+      scope: punctuation.separator.type.blood
+      push: type
+    - match: (?=[{};)\]])
+      pop: 1
+    - include: condition-expressions
+
+  for-binder:
+    - include: binders
+    - include: else-pop
+
+  loop-states:
+    - match: \(
+      scope: punctuation.section.parameters.begin.blood
+      set: parameters-body
+    - include: else-pop
+
+  # Arms are patterns, so `{ a => ...` is not a closure here.
+  match-body:
+    - match: \{
+      scope: punctuation.section.block.begin.blood
+      set: block-body
+    - include: else-pop
+
+  ###[ BRACKETS ]##############################################################
+
+  braces:
+    - match: '{{closure_ahead}}\{'
+      scope: punctuation.section.block.begin.blood
+      push: [block-body, closure-parameters]
+    - match: \{
+      scope: punctuation.section.block.begin.blood
+      push: block-body
+
+  # A block, a struct literal, a struct pattern, or an item's members.
+  block-body:
+    - meta_scope: meta.block.blood
+    - match: \}
+      scope: punctuation.section.block.end.blood
+      pop: 1
+    - match: '[)\]]'
+      scope: invalid.illegal.stray-bracket-end.blood
+    - match: ({{ident}})\s*(:)(?!:<)
+      captures:
+        1: variable.other.member.blood
+        2: punctuation.separator.key-value.blood
+      push: operand-start
+    - include: statement
+
+  closure-parameters:
+    - match: =>
+      scope: keyword.declaration.function.arrow.blood
+      pop: 1
+    - match: ->
+      scope: punctuation.separator.return-type.blood
+      push: type
+    - match: \(
+      scope: punctuation.section.parameters.begin.blood
+      push: parameters-body
+    - match: (?=\})
+      pop: 1
+    - include: comments
+    - include: parameter
+
+  groups:
+    - match: \(
+      scope: punctuation.section.group.begin.blood
+      push: [group-body, operand-start]
+    - match: \[
+      scope: punctuation.section.brackets.begin.blood
+      push: [brackets-body, operand-start]
+
+  group-body:
+    - meta_scope: meta.group.blood
+    - match: \)
+      scope: punctuation.section.group.end.blood
+      pop: 1
+    - match: (?=[}\]])
+      pop: 1
+    - include: comments
+    - include: labels
+    - include: expressions
+
+  brackets-body:
+    - meta_scope: meta.brackets.blood
+    - match: \]
+      scope: punctuation.section.brackets.end.blood
+      pop: 1
+    - match: (?=[})])
+      pop: 1
+    - include: comments
+    - include: expressions
+
+  # `f(seed: 1)`
+  labels:
+    - match: ({{ident}})\s*(:)(?!:<)
+      captures:
+        1: variable.parameter.blood
+        2: punctuation.separator.key-value.blood
+      push: operand-start
+
+  # Where an operand must start, `|` opens a closure instead of being an operator.
+  operand-start:
+    - match: \|\|
+      scope: punctuation.section.parameters.blood
+      set: pipe-closure-return
+    - match: \|
+      scope: punctuation.section.parameters.begin.blood
+      set: [pipe-closure-return, pipe-closure-parameters]
+    - include: comments
+    - include: else-pop
+
+  pipe-closure-parameters:
+    - meta_content_scope: meta.function.parameters.blood
+    - match: \|
+      scope: punctuation.section.parameters.end.blood
+      pop: 1
+    - match: (?=[)}])
+      pop: 1
+    - include: comments
+    - include: parameter
+
+  pipe-closure-return:
+    - match: ->
+      scope: punctuation.separator.return-type.blood
+      set: type
+    - include: else-pop
+
+  ###[ NAMES ]#################################################################
+
+  constants:
+    - match: \btrue\b
+      scope: constant.language.boolean.true.blood
+    - match: \bfalse\b
+      scope: constant.language.boolean.false.blood
+    - match: \bself\b
+      scope: variable.language.self.blood
+      push: member-chain
+    - match: \bSelf\b
+      scope: variable.language.self-type.blood
+      push: type-chain
+    - match: \b_\b
+      scope: variable.language.anonymous.blood
+
+  # `xs.filter { x => ... }` calls without parentheses.
+  block-calls:
+    - match: (\.)({{ident}})(?=(?:{{generic_args}})?[ \t]*{{closure_ahead}})
+      captures:
+        1: punctuation.accessor.dot.blood
+        2: variable.function.blood
+      push: member-chain
+    - match: (?![A-Z]){{ident}}(?=(?:{{generic_args}})?[ \t]*{{closure_ahead}})
+      scope: variable.function.blood
+      push: member-chain
+
+  names:
+    # `x is .Some(v)`
+    - match: \bis(?=\s+[^\s=:,)*/%&<>?\]}]|\s*$)
+      scope: keyword.operator.word.is.blood
+    - include: binders
+    - match: ({{ident}})(?=")
+      scope: variable.function.tagged-string.blood
+    - match: '{{constant}}'
+      scope: variable.other.constant.blood
+      push: member-chain
+    - match: '{{upper}}'
+      scope: support.type.blood
+      push: type-chain
+    - match: '{{ident}}{{call_ahead}}'
+      scope: variable.function.blood
+      push: member-chain
+    - match: '{{ident}}'
+      scope: variable.other.blood
+      push: member-chain
+    # A dot not attached to a name: `.Some(x)`, `f()?.len()`, or a chain on the next line.
+    - match: (\.)({{upper}})
+      captures:
+        1: punctuation.accessor.dot.blood
+        2: constant.other.variant.blood
+      push: type-chain
+    - include: members
+
+  members:
+    - match: (\.)({{ident}})(?=")
+      captures:
+        1: punctuation.accessor.dot.blood
+        2: variable.function.tagged-string.blood
+    - match: (\.)({{ident}}){{call_ahead}}
+      captures:
+        1: punctuation.accessor.dot.blood
+        2: variable.function.blood
+    # `pair.0`
+    - match: (\.)([0-9]+)\b
+      captures:
+        1: punctuation.accessor.dot.blood
+        2: variable.other.member.blood
+    - match: (\.)({{ident}})
+      captures:
+        1: punctuation.accessor.dot.blood
+        2: variable.other.member.blood
+    - match: \.(?=[ \t]*[${])
+      scope: punctuation.accessor.dot.blood
+
+  generic-arguments:
+    - match: (?={{generic_args}})<
+      scope: punctuation.definition.generic.begin.blood
+      push: generic-arguments-body
+
+  # `$tr.pack::<$(t)>(x)`: quote bodies may mark type arguments with `::`.
+  turbofish:
+    - match: ::(?=<)
+      scope: punctuation.accessor.double-colon.blood
+      push: turbofish-arguments
+
+  turbofish-arguments:
+    - match: <
+      scope: punctuation.definition.generic.begin.blood
+      set: generic-arguments-body
+    - include: immediately-pop
+
+  # What may directly follow a value or namespace: `std.sys.Fs`, `u.name`, `std.u64.MAX`.
+  member-chain:
+    - match: (\.)({{constant}})
+      captures:
+        1: punctuation.accessor.dot.blood
+        2: variable.other.constant.blood
+    - match: (\.)({{upper}})
+      captures:
+        1: punctuation.accessor.dot.blood
+        2: support.type.blood
+      set: type-chain
+    - match: (?=\.{{ident}}(?:{{generic_args}})?[ \t]*{{closure_ahead}})
+      pop: 1
+    - include: members
+    - include: turbofish
+    # `a < b` compares; `f<T>(x)` and `f<T> { x => ... }` do not.
+    - match: (?={{generic_args}}(?:\(|[ \t]*{{closure_ahead}}))<
+      scope: punctuation.definition.generic.begin.blood
+      push: generic-arguments-body
+    - include: immediately-pop
+
+  # What may directly follow a type: `Option.Some`, `Vec.new<T>()`, `Map<K, V>.new`.
+  type-chain:
+    - match: (\.)({{upper}})
+      captures:
+        1: punctuation.accessor.dot.blood
+        2: constant.other.variant.blood
+    - match: (?=\.{{ident}}(?:{{generic_args}})?[ \t]*{{closure_ahead}})
+      pop: 1
+    - include: members
+    - include: turbofish
+    - include: generic-arguments
+    - include: immediately-pop
+
+  ###[ QUOTES ]################################################################
+
+  # Holes (`$x: u64`, `?1: u64`) and `quote { ... }` splices (`$x`, `$(expr)`, `..$xs`).
+  splices:
+    - match: (\$)({{ident}})\s*(:)(?!:<)
+      captures:
+        1: punctuation.definition.variable.blood
+        2: variable.other.splice.blood
+        3: punctuation.separator.type.blood
+      push: type
+    - match: (\?)([0-9]+)\s*(:)
+      captures:
+        1: punctuation.definition.variable.blood
+        2: variable.other.splice.blood
+        3: punctuation.separator.type.blood
+      push: type
+    - match: (?=\$)
+      push: splice
+
+  splice:
+    - match: \$(?=\()
+      scope: punctuation.definition.variable.blood
+      set: splice-group
+    - match: (\$)({{ident}})
+      captures:
+        1: punctuation.definition.variable.blood
+        2: variable.other.splice.blood
+      pop: 1
+    - match: \$
+      scope: punctuation.definition.variable.blood
+      pop: 1
+
+  splice-group:
+    - match: \(
+      scope: punctuation.section.group.begin.blood
+      set: group-body
+
+  ###[ OPERATORS ]#############################################################
+
+  operators:
+    - include: turbofish
+    - match: =>
+      scope: keyword.operator.arrow.blood
+    - match: ->
+      scope: punctuation.separator.return-type.blood
+      push: type
+    - match: \.\.=|\.\.\.?
+      scope: keyword.operator.range.blood
+    - match: ==|!=|<=(?!=)|>=(?!=)
+      scope: keyword.operator.comparison.blood
+    - match: (?:<<|>>|[-+*/%&|^])=
+      scope: keyword.operator.assignment.augmented.blood
+      push: operand-start
+    - match: \?\?
+      scope: keyword.operator.null-coalescing.blood
+    - match: \?
+      scope: keyword.operator.propagate.blood
+    - match: '&&|\|\||!'
+      scope: keyword.operator.logical.blood
+    # `f(a) |x: T| { ... }`: a typed parameter tells a trailing closure from bitwise or.
+    - match: \|(?=\s*(?:(?:mut|move|view)\s+)?(?:{{ident}}|_)\s*:)
+      scope: punctuation.section.parameters.begin.blood
+      push: [pipe-closure-return, pipe-closure-parameters]
+    - match: <<|>>|[&|^~]
+      scope: keyword.operator.bitwise.blood
+    - match: '[<>]'
+      scope: keyword.operator.comparison.blood
+    - match: '[-+*/%]'
+      scope: keyword.operator.arithmetic.blood
+    - match: '='
+      scope: keyword.operator.assignment.blood
+      push: operand-start
+    - match: ','
+      scope: punctuation.separator.sequence.blood
+      push: operand-start
+    - match: ;
+      scope: punctuation.terminator.statement.blood
+    - match: ':'
+      scope: punctuation.separator.blood
+
+  ###[ NUMBERS ]###############################################################
+
+  numbers:
+    - match: \b(0[xX])(\h(?:[\h_]*\h)?)({{int_suffix}})?\b
+      scope: meta.number.integer.hexadecimal.blood
+      captures:
+        1: constant.numeric.base.blood
+        2: constant.numeric.value.blood
+        3: constant.numeric.suffix.blood
+    - match: \b(0[oO])([0-7](?:[0-7_]*[0-7])?)({{int_suffix}})?\b
+      scope: meta.number.integer.octal.blood
+      captures:
+        1: constant.numeric.base.blood
+        2: constant.numeric.value.blood
+        3: constant.numeric.suffix.blood
+    - match: \b(0[bB])([01](?:[01_]*[01])?)({{int_suffix}})?\b
+      scope: meta.number.integer.binary.blood
+      captures:
+        1: constant.numeric.base.blood
+        2: constant.numeric.value.blood
+        3: constant.numeric.suffix.blood
+    - match: \b({{digits}}(\.){{digits}}{{exponent}}?|{{digits}}{{exponent}})({{float_suffix}})?\b
+      scope: meta.number.float.decimal.blood
+      captures:
+        1: constant.numeric.value.blood
+        2: punctuation.separator.decimal.blood
+        3: constant.numeric.suffix.blood
+    - match: \b({{digits}})({{float_suffix}})\b
+      scope: meta.number.float.decimal.blood
+      captures:
+        1: constant.numeric.value.blood
+        2: constant.numeric.suffix.blood
+    - match: \b({{digits}})({{int_suffix}})?\b
+      scope: meta.number.integer.decimal.blood
+      captures:
+        1: constant.numeric.value.blood
+        2: constant.numeric.suffix.blood
+    - match: \b[0-9]\w*
+      scope: invalid.illegal.numeric.blood
+
+  ###[ STRINGS ]###############################################################
+
+  strings:
+    - include: raw-strings
+    - match: \b(b)(")
+      captures:
+        1: storage.type.string.blood
+        2: punctuation.definition.string.begin.blood
+      push: byte-string-body
+    - match: \b(c)(")
+      captures:
+        1: storage.type.string.blood
+        2: punctuation.definition.string.begin.blood
+      push: c-string-body
+    - match: '"""'
+      scope: punctuation.definition.string.begin.blood
+      push: block-string-body
+    - match: \"
+      scope: punctuation.definition.string.begin.blood
+      push: string-body
+    - include: chars
+
+  # Ends at a quote followed by as many `#`s as opened it.
+  raw-strings:
+    - match: \b(r)((#*)")
+      captures:
+        1: storage.type.string.blood
+        2: punctuation.definition.string.begin.blood
+      push: raw-string-body
+
+  raw-string-body:
+    - meta_scope: meta.string.blood string.quoted.double.raw.blood
+    - match: '"\3'
+      scope: punctuation.definition.string.end.blood
+      pop: 1
+
+  string-body:
+    - meta_scope: meta.string.blood string.quoted.double.blood
+    - match: \"
+      scope: punctuation.definition.string.end.blood
+      pop: 1
+    - include: string-escapes
+    - include: interpolations
+
+  # The compiler refuses `"""` anywhere but at the start of a line, so any `"""` closes.
+  block-string-body:
+    - meta_scope: meta.string.blood string.quoted.triple.blood
+    - match: '"""'
+      scope: punctuation.definition.string.end.blood
+      pop: 1
+    - include: string-escapes
+    - include: interpolations
+
+  # `$` is an ordinary byte here, and `\x` reaches past 0x7F.
+  byte-string-body:
+    - meta_scope: meta.string.blood string.quoted.double.blood
+    - match: \"
+      scope: punctuation.definition.string.end.blood
+      pop: 1
+    - match: \\(?:["'\\nrt0]|x\h\h)
+      scope: constant.character.escape.blood
+    - match: \\.
+      scope: invalid.illegal.escape.blood
+
+  c-string-body:
+    - meta_scope: meta.string.blood string.quoted.double.blood
+    - match: \"
+      scope: punctuation.definition.string.end.blood
+      pop: 1
+    - include: string-escapes
+
+  chars:
+    - match: (')(?:(\\(?:["'\\nrt0]|x[0-7]\h|u\{\+?\h+\}))|[^'\\\n])(')
+      scope: meta.string.blood string.quoted.single.blood
+      captures:
+        1: punctuation.definition.string.begin.blood
+        2: constant.character.escape.blood
+        3: punctuation.definition.string.end.blood
+
+  string-escapes:
+    - match: \\(?:["'\\nrt0]|x[0-7]\h|u\{\+?\h+\})
+      scope: constant.character.escape.blood
+    # A literal dollar is `$$`; `\$` is refused.
+    - match: \$\$
+      scope: constant.character.escape.blood
+    - match: \\.
+      scope: invalid.illegal.escape.blood
+
+  interpolations:
+    - match: \$\{
+      scope: punctuation.section.interpolation.begin.blood
+      push: interpolation-body
+    # `"$user.name"` is `user`, then the text `.name`.
+    - match: \$(?=[A-Za-z_])
+      scope: punctuation.definition.variable.blood
+      push: interpolation-name
+
+  interpolation-body:
+    - clear_scopes: 1
+    - meta_scope: meta.interpolation.blood
+    - meta_content_scope: source.blood.embedded
+    - match: \}
+      scope: punctuation.section.interpolation.end.blood
+      pop: 1
+    - include: expressions
+
+  interpolation-name:
+    - clear_scopes: 1
+    - meta_scope: meta.interpolation.blood
+    - match: self\b
+      scope: variable.language.self.blood
+      pop: 1
+    - match: \w+
+      scope: variable.other.blood
+      pop: 1
