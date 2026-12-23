@@ -1,0 +1,7 @@
+blood_src/ export-ignore
+doc/ export-ignore
+tests/ export-ignore
+
+.gitattributes export-ignore
+.gitmodules export-ignore
+README.md export-ignore
